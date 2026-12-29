@@ -34,7 +34,14 @@ This object is otherwise just a list storing `srt.Subtitle` elements.
 As of 0.3.6, both `CommonIssuesFixer` and `SDHStripper` support a language parameter,
 which accepts a BCP47 language code.
 
-This is currently used only in CommonIssuesFixer, to enable correct alignment of text in right-to-left languages, and to enable unicode normalization on English subtitles only.
+`CommonIssuesFixer` uses this for right-to-left alignment. English tags such as
+`en` and `en-GB` also enable Unicode normalization and removal of spaces before
+`?` and `!`. If the language is unknown or French, those spaces are left alone.
+
+If abbreviations such as `Dr.Bell` are being split into separate speakers, set
+`fixer.split_sentences = False` on a `CommonIssuesFixer` instance. This disables
+guessing speaker changes from missing spaces after punctuation while keeping
+other formatting and timing fixes.
 
 **It is highly recommended for every script to pass it for future use.**
 
