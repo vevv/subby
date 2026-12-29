@@ -37,6 +37,11 @@ def version():
 @click.argument("file", type=Path)
 @click.option("-o", "--out", type=Path, default=None, help="Output path.")
 @click.option(
+    "--speakers-by-style",
+    is_flag=True,
+    help="Treat changes in TTML span styles as speaker changes."
+)
+@click.option(
     "-l",
     "--language",
     type=str,
@@ -66,6 +71,7 @@ def version():
 def convert(
     file: Path,
     out: Path | None,
+    speakers_by_style: bool,
     language: str,
     encoding: str,
     no_post_processing: bool,
@@ -88,7 +94,7 @@ def convert(
     if b"mdat" in data and b"moof" in data:
         if b"</tt>" in data:
             log.info("Subtitle format: ISMT (DFXP in MP4)")
-            converter = ISMTConverter()
+            converter = ISMTConverter(speakers_by_style=speakers_by_style)
         elif b"vttc" in data:
             log.info("Subtitle format: WVTT (WebVTT in MP4)")
             converter = WVTTConverter()
@@ -97,7 +103,7 @@ def convert(
         converter = SAMIConverter()
     elif b"</tt>" in data or b"</tt:tt>" in data:
         log.info("Subtitle format: DFXP/TTML/TTML2")
-        converter = SMPTEConverter()
+        converter = SMPTEConverter(speakers_by_style=speakers_by_style)
     elif b"WEBVTT" in data:
         log.info("Subtitle format: WebVTT")
         converter = WebVTTConverter()

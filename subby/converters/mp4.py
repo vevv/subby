@@ -52,13 +52,16 @@ class BaseSegmentedConverter(BaseConverter, ABC):
 class ISMTConverter(BaseSegmentedConverter):
     """ISMT (DFXP in MP4) subtitle converter"""
 
+    def __init__(self, *, speakers_by_style: bool = False):
+        self.speakers_by_style = speakers_by_style
+
     def _parse(self, segments):
         srt = SubRipFile([])
 
         for segment in segments:
             for box in MP4.parse(segment):
                 if box.type == b'mdat':
-                    new = SMPTEConverter().from_bytes(box.data)
+                    new = SMPTEConverter(speakers_by_style=self.speakers_by_style).from_bytes(box.data)
 
                     # Offset timecodes if necessary
                     # https://github.com/SubtitleEdit/subtitleedit/blob/abd36e5/src/libse/SubtitleFormats/IsmtDfxp.cs#L85-L90
