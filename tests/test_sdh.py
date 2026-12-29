@@ -1,3 +1,5 @@
+import pytest
+
 from subby import CommonIssuesFixer, SDHStripper
 
 EXAMPLE_1 = '''1
@@ -83,6 +85,39 @@ def test_sdh_stripping():
     assert srt[7].content == 'SO THIS IS MY HOME OFFICE\nHERE. IN THIS OFFICE ARE A LOT'
     assert srt[8].content == '- Rae?\n- Jabba. Jabba. Jabba.'
     assert srt[9].content == '<i>The Belmar Bridge</i>'
+
+
+@pytest.mark.parametrize('text', [
+    'One: Read the instructions.',
+    'One: Start.\nTwo: Stop.',
+    '<i>Three: Check the result.</i>',
+    r'{\an8}Ten: Done.',
+])
+def test_list_items_are_not_speaker_names(text):
+    source = f'1\n00:00:01,000 --> 00:00:03,000\n{text}\n'
+    stripped, changed = SDHStripper().from_string(source)
+    assert stripped[0].content == text
+    assert not changed
+
+
+def test_list_items_survive_alongside_actual_sdh():
+    source = '''1
+00:00:01,000 --> 00:00:03,000
+One: [whispers] Read the instructions.
+
+2
+00:00:04,000 --> 00:00:05,000
+Alice: Ready?
+
+3
+00:00:06,000 --> 00:00:07,000
+ONE: Go!
+'''
+    stripped, changed = SDHStripper().from_string(source)
+    assert changed
+    assert stripped[0].content.startswith('One:') and '[whispers]' not in stripped[0].content
+    fixed, _ = CommonIssuesFixer().from_srt(stripped)
+    assert [cue.content for cue in fixed] == ['One: Read the instructions.', 'Ready?', 'Go!']
 
 
 if __name__ == "__main__":
