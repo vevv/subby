@@ -63,13 +63,19 @@ def version():
     is_flag=True,
     help="Keep short gaps between lines (< 85 ms; only with post-processing enabled)"
 )
+@click.option(
+    "--keep-voice-names",
+    is_flag=True,
+    help="Keep WebVTT voice names as speaker labels in SRT (also for WVTT in MP4)."
+)
 def convert(
     file: Path,
     out: Path | None,
     language: str,
     encoding: str,
     no_post_processing: bool,
-    keep_short_gaps: bool
+    keep_short_gaps: bool,
+    keep_voice_names: bool = False
 ):
     """Convert a Subtitle to SubRip (SRT)."""
     if not isinstance(file, Path):
@@ -91,7 +97,7 @@ def convert(
             converter = ISMTConverter()
         elif b"vttc" in data:
             log.info("Subtitle format: WVTT (WebVTT in MP4)")
-            converter = WVTTConverter()
+            converter = WVTTConverter(keep_voice_names=keep_voice_names)
     elif b"<sami>" in data.lower():
         log.info("Subtitle format: SAMI")
         converter = SAMIConverter()
@@ -100,7 +106,7 @@ def convert(
         converter = SMPTEConverter()
     elif b"WEBVTT" in data:
         log.info("Subtitle format: WebVTT")
-        converter = WebVTTConverter()
+        converter = WebVTTConverter(keep_voice_names=keep_voice_names)
     elif data.startswith(b'{') and b'"Stroke"' in data and b'"background_color"' in data:
         log.info("Subtitle format: JSON (Bilibili)")
         converter = BilibiliJSONConverter()

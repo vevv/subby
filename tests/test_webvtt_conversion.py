@@ -147,6 +147,40 @@ def test_speaker_tag_stripping():
     assert srt[0].content == "- TESTY TESTERSON:\nThis is a test, if my name isn't Testy Testerson!"
 
 
+def test_voice_labels_are_optional():
+    webvtt = """WEBVTT
+
+00:00:01.000 --> 00:00:03.000
+- <v.primary 林  静><i>你好</i></v>
+- <v Sam &amp; Jo>Hi!
+"""
+    assert WebVTTConverter().from_string(webvtt)[0].content == '- <i>你好</i>\n- Hi!'
+    cue = WebVTTConverter(keep_voice_names=True).from_string(webvtt)[0]
+    assert cue.content == '- 林 静: <i>你好</i>\n- Sam & Jo: Hi!'
+
+
+def test_voice_labels_skip_empty_and_already_named_text():
+    converter = WebVTTConverter(keep_voice_names=True)
+    cue = converter.from_string("""WEBVTT
+
+00:00:01.000 --> 00:00:03.000
+<v Alice>ALICE: Hello</v>
+<v>Anyone there?</v><v Bob></v>
+""")[0]
+    assert cue.content == 'ALICE: Hello\nAnyone there?'
+
+
+def test_voice_labels_cli(tmp_path):
+    from click.testing import CliRunner
+    from subby.cli import main
+
+    path = tmp_path / 'input.vtt'
+    path.write_text('WEBVTT\n\n00:01.000 --> 00:03.000\n<v Alex>Ready?\n', encoding='utf-8')
+    result = CliRunner().invoke(main, ['convert', '--keep-voice-names', str(path)])
+    assert result.exit_code == 0, result.output
+    assert 'Alex: Ready?' in path.with_suffix('.srt').read_text(encoding='utf-8')
+
+
 def test_nested_italics_tag():
     converter = WebVTTConverter()
     stream = BytesIO(NESTED_ITALICS_TEST)

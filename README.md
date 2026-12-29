@@ -59,6 +59,14 @@ Example
 subby process /path/to/subs/subs.srt strip-sdh 
 ```
 
+### WebVTT speaker names
+
+By default, conversion drops voice annotations. Run
+`subby convert --keep-voice-names input.vtt` to turn `<v Alex>Hello</v>`
+into `Alex: Hello` in SRT. This also works with WVTT subtitles in MP4.
+In Python, use `WebVTTConverter(keep_voice_names=True)` or
+`WVTTConverter(keep_voice_names=True)`.
+
 # Library usage
 ## Converter
 ```py

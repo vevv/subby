@@ -22,6 +22,9 @@ STYLE_TYPE = dict[frozenset[str], dict[str, str]]
 class WebVTTConverter(BaseConverter):
     """WebVTT subtitle converter"""
 
+    def __init__(self, *, keep_voice_names: bool = False):
+        self.keep_voice_names = keep_voice_names
+
     def parse(self, stream):
         srt = SubRipFile()
         looking_for_text = False
@@ -179,7 +182,7 @@ class WebVTTConverter(BaseConverter):
         """
         out = []
 
-        T = tuple[str, bool, list[str]]
+        T = tuple[str, bool, list[str], str]
         stack: list[T] = []
 
         def emit(text: str):
@@ -189,14 +192,20 @@ class WebVTTConverter(BaseConverter):
             return out.append(text)
 
         def flush(span: T) -> str:
-            name, italic, buffer = span
+            name, italic, buffer, voice = span
             text = ''.join(buffer)
             if name == 'rt':
                 text = f'({text})'
             elif name == 'rp':
                 text = ''
-            if italic and text.strip():
-                text = f'<i>{text}</i>'
+            if text.strip():
+                if italic:
+                    text = f'<i>{text}</i>'
+                if voice:
+                    label = voice + ':'
+                    plain = text.lstrip().removeprefix('<i>').lstrip()
+                    if not plain.casefold().startswith(label.casefold()):
+                        text = f'{label} {text.lstrip()}'
             return text
 
         cursor = 0
@@ -223,7 +232,10 @@ class WebVTTConverter(BaseConverter):
                     continue
 
                 italic = base == 'i' or self._is_italic(set(classes.split('.')), styles)
-                stack.append((base, italic, []))
+                voice = ''
+                if base == 'v' and self.keep_voice_names:
+                    voice = ' '.join(tag[3].split())
+                stack.append((base, italic, [], voice))
 
         emit(content[cursor:])
 

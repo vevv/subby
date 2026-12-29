@@ -72,6 +72,10 @@ class ISMTConverter(BaseSegmentedConverter):
 
 class WVTTConverter(BaseSegmentedConverter):
     """WVTT (WebVTT in MP4) subtitle converter"""
+
+    def __init__(self, *, keep_voice_names: bool = False):
+        self.webvtt = WebVTTConverter(keep_voice_names=keep_voice_names)
+
     def _parse(self, segments):
         sample_durations = deque()
         vtt_lines = []
@@ -150,4 +154,4 @@ class WVTTConverter(BaseSegmentedConverter):
                                             f'{timestamp_from_ms(end_ms)} '
                                             f'{settings}\n{cue_text}\n\n'))
 
-        return WebVTTConverter().from_string(''.join(vtt_lines))
+        return self.webvtt.from_string(''.join(vtt_lines))
