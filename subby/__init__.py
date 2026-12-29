@@ -4,6 +4,7 @@ from subby.converters.sami import SAMIConverter
 from subby.converters.smpte import SMPTEConverter
 from subby.converters.webvtt import WebVTTConverter
 from subby.processors.common_issues import CommonIssuesFixer
+from subby.processors.rollup import RollUpFixer
 from subby.processors.sdh import SDHStripper
 from subby.subripfile import SubRipFile
 
@@ -17,6 +18,7 @@ __all__ = [
     'BilibiliJSONConverter',
     # Processors
     'CommonIssuesFixer',
+    'RollUpFixer',
     'SDHStripper',
     # Utility
     'SubRipFile',

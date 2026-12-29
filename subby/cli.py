@@ -7,8 +7,8 @@ from pathlib import Path
 import click
 
 from subby import (BilibiliJSONConverter, CommonIssuesFixer, ISMTConverter,
-                   SAMIConverter, SDHStripper, SMPTEConverter, WebVTTConverter,
-                   WVTTConverter, __version__)
+                   RollUpFixer, SAMIConverter, SDHStripper, SMPTEConverter,
+                   WebVTTConverter, WVTTConverter, __version__)
 
 
 @click.group()
@@ -178,6 +178,20 @@ def mend(ctx: click.Context):
     log.info(f"Processed subtitle {['but no issues were found...', 'and repaired some issues!'][status]}")
 
     return processed_srt, status
+
+
+@process.command("collapse-rollup")
+@click.pass_context
+def collapse_rollup(ctx: click.Context):
+    """Collapse rolling closed captions before removing SDH."""
+    file = ctx.parent.params["file"]
+    if not ctx.parent.params["out"]:
+        ctx.parent.params["out"] = file.with_stem(file.stem + "_collapsed")
+
+    result, changed = RollUpFixer().from_file(file)
+    if not changed:
+        logging.getLogger("process.collapse_rollup").info("No roll-up sequences found.")
+    return result, changed
 
 
 @process.command("strip-sdh")
