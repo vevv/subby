@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 
 import click
+import langcodes
 
 from subby import (BilibiliJSONConverter, CommonIssuesFixer, ISMTConverter,
                    SAMIConverter, SDHStripper, SMPTEConverter, WebVTTConverter,
@@ -109,17 +111,31 @@ def convert(
         log.error("Subtitle format was unrecognized...")
         return
 
-    srt = converter.from_file(file)
-    log.info("Converted subtitle to SubRip (SRT)")
+    if isinstance(converter, SMPTEConverter):
+        tracks = converter.parse_tracks(BytesIO(data))
+    else:
+        tracks = {'und': converter.from_file(file)}
 
-    if not no_post_processing:
-        processor = CommonIssuesFixer()
-        processor.remove_gaps = not keep_short_gaps
-        srt, status = processor.from_srt(srt, language=language)
-        log.info(f"Processed subtitle {['but no issues were found...', 'and repaired some issues!'][status]}")
+    multiple = len(tracks) > 1
+    if multiple:
+        # Check all tags before using any of them in a filename.
+        for tag in tracks:
+            if not langcodes.tag_is_valid(tag):
+                raise click.ClickException(f"Invalid TTML language tag: {tag!r}")
 
-    srt.save(out, encoding=encoding)
-    log.info(f"Saved to: {out}")
+    for tag, srt in tracks.items():
+        path = out.with_name(f"{out.stem}.{tag}{out.suffix or '.srt'}") if multiple else out
+        log.info("Converted subtitle to SubRip (SRT)")
+
+        if not no_post_processing:
+            processor = CommonIssuesFixer()
+            processor.remove_gaps = not keep_short_gaps
+            lang = language or (tag if multiple else None)
+            srt, status = processor.from_srt(srt, language=lang)
+            log.info(f"Processed subtitle {['but no issues were found...', 'and repaired some issues!'][status]}")
+
+        srt.save(path, encoding=encoding)
+        log.info(f"Saved to: {path}")
     log.debug(f"Used character encoding {encoding}")
 
 

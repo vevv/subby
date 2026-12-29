@@ -1,6 +1,7 @@
 import html
 import logging
 import re
+from collections import defaultdict
 from operator import attrgetter
 
 import lxml.etree
@@ -21,19 +22,30 @@ class SMPTEConverter(BaseConverter):
     """DFXP/TTML/TTML2 subtitle converter"""
 
     def parse(self, stream):
+        tracks = self.parse_tracks(stream)
+        if len(tracks) > 1:
+            logging.getLogger(__name__).warning(
+                'Multiple TTML languages, using the first. Use parse_tracks() for all languages.'
+            )
+        return next(iter(tracks.values()))
+
+    def parse_tracks(self, stream) -> dict[str, SubRipFile]:
+        """Read all TTML tracks, grouped by language in order of appearance."""
         data = stream.read().decode('utf-8-sig')
+        tracks = {}
+        # Each document can have its own styles and time base.
+        for document in re.split(r'(?<=</tt>)|(?<=</tt:tt>)', data):
+            if not document.strip():
+                continue
+            for language, cues in _SMPTEConverter(document).tracks.items():
+                tracks.setdefault(language, SubRipFile()).extend(cues)
 
-        if data.count('</tt>') == 1:
-            return _SMPTEConverter(data).srt
-
-        # Support for multiple XML documents in a single file
-        smpte_subs = [s + '</tt>' for s in data.strip().split('</tt>') if s]
-        srt = SubRipFile([])
-
-        for sub in smpte_subs:
-            srt.extend(_SMPTEConverter(sub).srt)
-
-        return srt
+        for track in tracks.values():
+            # Position breaks ties for subtitles with identical timecodes.
+            track.sort(key=attrgetter('start', 'end', 'proprietary'))
+            for line in track:
+                line.proprietary = ''
+        return tracks or {'und': SubRipFile()}
 
 
 # Internal converter class as we need to handle multiple subs in one stream
@@ -46,7 +58,7 @@ class _SMPTEConverter:
         except lxml.etree.XMLSyntaxError:
             self.root = load_xml(html.unescape(data.strip()))
 
-        self.srt = SubRipFile([])
+        self.tracks = defaultdict(SubRipFile)
 
         self.framerate, self.subframe_rate, self.tickrate = self._parse_time_rates()
         self.frame_duration = (1 / self.framerate) * 1000  # ms
@@ -98,36 +110,20 @@ class _SMPTEConverter:
         if body is None:
             return
 
-        divs = tuple(body.iter('div'))
-        if not divs:
-            return
-
-        # Only sample found with multiple div elements uses them for separate languages,
-        # essentially two tracks merged into one file (#48).
-        if len(divs) > 1:
-            self.logger.warning('Found two div elements, using first')
-
-        num = 1
-        for line in divs[0].iter('p'):
+        # Visit each cue once, including nested divs. load_xml strips the xml: prefix.
+        for line in body.iter('p'):
+            language = next(
+                (parent.attrib['lang'] for parent in line.iterancestors() if 'lang' in parent.attrib),
+                ''
+            ).strip().lower() or 'und'
+            track = self.tracks[language]
+            num = len(track) + 1
             position = self._get_position(line)
             timed_spans = [
                 s for s in line
                 if s.tag == 'span' and 'begin' in s.attrib and 'end' in s.attrib
             ]
-            if timed_spans:
-                lines = self._emit(timed_spans, num, position)
-                self.srt.extend(lines)
-                num += len(lines)
-            else:
-                self.srt.extend(self._emit([line], num, position))
-                num += 1
-
-        # Sort lines with identical timecodes by position
-        # Some subtitles have them in an incorrect order, but display correctly due to positioning
-        self.srt.sort(key=attrgetter('start', 'end', 'proprietary'))
-
-        for line in self.srt:
-            line.proprietary = ''  # remove misused field
+            track.extend(self._emit(timed_spans or [line], num, position))
 
     def _emit(self, elements, num, position):
         subtitles = []

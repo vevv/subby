@@ -79,6 +79,24 @@ srt.save(output)
 # saved to file.srt
 ```
 
+### Multilingual TTML
+
+When a TTML file has separate `<div xml:lang="eng">` and `<div xml:lang="nld">` tracks,
+`subby convert movie.ttml` writes `movie.eng.srt` and `movie.nld.srt`. With `-o final.srt`
+the names are `final.eng.srt` and `final.nld.srt`. A single track keeps the usual output name.
+
+Each track is processed separately, using its language unless you pass `--language`.
+The converter groups divisions with the same language and uses `und` when no language is specified.
+The existing single-file Python methods return the first language. To read every track, use a binary stream.
+
+```py
+from subby import SMPTEConverter
+
+with open('movie.ttml', 'rb') as stream:
+    tracks = SMPTEConverter().parse_tracks(stream)
+english = tracks['eng']
+```
+
 ## Processor
 Processor returns a bool indicating success - whether any changes were made, useful for determining if SDH subtitles should be saved.
 
