@@ -4,7 +4,14 @@ FRONT_OPTIONAL_TAGS_WITH_HYPHEN = rf'^\s*({TAGS})?\s*(-)?\s*({TAGS})?\s*'
 TIME_LOOKAHEAD = r'(?![0-9]{2})'
 DESCRIPTION_BRACKET = r'\[(?!bleep\])(?:[^\]]|\s)*\]'
 
-SPEAKER = rf'({FRONT_OPTIONAL_TAGS_WITH_HYPHEN})\s*(Mc[A-Z][a-zA-Z]+|[A-Z0-9\&\[\]\.#\' ]+(?:{DESCRIPTION_BRACKET})?\s*|[A-Z][a-z]+):{TIME_LOOKAHEAD} ?'
+# A title-cased count followed by a colon can introduce a list item (#39).
+# Keep explicit all-caps speaker labels and the capture groups used by SDHStripper.
+LIST_ITEM_LOOKAHEAD = r'(?!(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten):)'
+SPEAKER = (
+    rf'({FRONT_OPTIONAL_TAGS_WITH_HYPHEN})\s*'
+    rf'(Mc[A-Z][a-zA-Z]+|[A-Z0-9\&\[\]\.#\' ]+(?:{DESCRIPTION_BRACKET})?\s*|'
+    rf'{LIST_ITEM_LOOKAHEAD}[A-Z][a-z]+):{TIME_LOOKAHEAD} ?'
+)
 SPEAKER_PARENTHESES = rf'({FRONT_OPTIONAL_TAGS_WITH_HYPHEN})\s*(?:[A-Z0-9\&\[\]\.#\' ]+\s*|[A-Z][a-z]+)(?: \([a-zA-Z ]+\)): ?'
 
 FRONT_NOTES = r'(?:♪+\s+)'
