@@ -14,6 +14,7 @@ REPEATED_NEWLINES = re.compile(r'\n{1,}')
 SPACES_AROUND_CLOSING_ITALIC = re.compile(r' +</i> +')
 ITALICISED_HYPHEN = re.compile(r'<i>-</i>([^<]+)')
 DUPLICATE_HYPHEN_PREFIX = re.compile(r'^- - ?')
+SPEAKER_PREFIX = re.compile(r'(?:^(?:\{\\an[1-9]\})?|<[ibu]>)- ', re.M)
 
 SPLIT_AFTER_BRACKET_GATE = re.compile(r'[^.][\]\)][A-Z][^.]').search
 SENTENCE_SPLIT_GATE = re.compile(r'[^\.\sA-Z][!\.;:?](?<!(?:Mr|Ms)\.)(?<!Mrs\.)[A-Z][^.]').search
@@ -28,13 +29,14 @@ def _add_missing_split(m: re.Match) -> str:
     return f'- {m[1]}{m[2]}\n- {m[3]}{last}'
 
 
-def fix_line_breaks(line: str) -> str:
+def fix_line_breaks(line: str, split_sentences: bool = True) -> str:
     # Adds missing line splits (primarily present in Amazon subtitles)
     # Check if characters are present before running expensive (.*) replacements
     if SPLIT_AFTER_BRACKET_GATE(line):
         line = MISSING_SPLIT_AFTER_BRACKET.sub(r'\1\2\n\3', line)
 
-    if SENTENCE_SPLIT_GATE(line):
+    # Do not introduce a third turn for an abbreviation in existing dialogue.
+    if split_sentences and SENTENCE_SPLIT_GATE(line) and len(SPEAKER_PREFIX.findall(line)) < 2:
         line = MISSING_SENTENCE_SPLIT.sub(_add_missing_split, line)
 
     # Fix weird linebreaks (caused by stripping SDH or not)

@@ -21,10 +21,11 @@ from subby.subripfile import SubRipFile
 
 MULTIPLE_SPACES = re.compile(r' {2,}')
 WHITESPACE_AFTER_NEWLINE = re.compile(r'\n\s*')
+ENGLISH_PUNCTUATION_SPACE = re.compile(r'(?<=[^\s-])[ \t]+(?=[?!])')
 
 
 @lru_cache(maxsize=1_000_000)
-def fix_line(line: str) -> str:
+def fix_line(line: str, split_sentences: bool = True) -> str:
     # Remove more than one space
     line = MULTIPLE_SPACES.sub(' ', line)
 
@@ -42,7 +43,7 @@ def fix_line(line: str) -> str:
     line = fix_formatting(line)
 
     # Line splits and line breaks
-    line = fix_line_breaks(line)
+    line = fix_line_breaks(line, split_sentences=split_sentences)
 
     return line
 
@@ -51,6 +52,7 @@ class CommonIssuesFixer(BaseProcessor):
     """Processor fixing common issues found in subtitles"""
 
     remove_gaps: bool = True
+    split_sentences: bool = True
 
     def process(self, srt, language: str | None = None):
         lang_code = langcodes.get(language).language if language else None
@@ -62,14 +64,14 @@ class CommonIssuesFixer(BaseProcessor):
             corrected, _ = RTLFixer().process(corrected, language=language)
 
         if lang_code == 'en':
-            corrected = self._normalize_unicode(corrected)
+            corrected = self._fix_english(corrected)
 
         return corrected, corrected != srt
 
-    def _normalize_unicode(self, srt: SubRipFile) -> SubRipFile:
-        """Normalizes Unicode characters"""
+    def _fix_english(self, srt: SubRipFile) -> SubRipFile:
+        """Normalize English text before removing spaces that can be valid in French."""
         for line in srt:
-            line.content = normalize('NFKC', line.content)
+            line.content = ENGLISH_PUNCTUATION_SPACE.sub('', normalize('NFKC', line.content))
 
         return srt
 
@@ -82,7 +84,7 @@ class CommonIssuesFixer(BaseProcessor):
 
             # Run fix_line twice, as some fixes can introduce issues, e.g. double spaces
             for _ in range(2):
-                line.content = fix_line(line.content)
+                line.content = fix_line(line.content, self.split_sentences)
                 line.content = line.content.strip()
 
             # Remove remaining linebreaks
