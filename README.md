@@ -126,5 +126,26 @@ if status is True:
     # saved to file_stripped.srt
 ```
 
+## Rolling closed captions
+
+For plain roll-up captions like those in #6, collapse the repeated screen
+updates **before** removing the `>>` speaker markers:
+
+```sh
+subby convert captions.vtt
+subby process captions.srt collapse-rollup
+subby process captions_collapsed.srt strip-sdh
+```
+
+The second step writes `captions_collapsed.srt` only if it finds a matching
+sequence. To use it from Python, call `RollUpFixer().from_srt(srt)` and check
+the returned change flag before saving.
+
+This is opt-in. It looks for consecutive one- or two-row screens with text
+growing in place, a row scrolling up and a new speaker marked with `>>`.
+It keeps the first appearance of each turn and treats unmarked new rows as
+continuations. It skips styled captions and won't infer turns from repeated
+words alone. Check the result if the provider omits speaker markers.
+
 ## Tests
 To run tests, go to the "tests" directory and run `pytest`.
