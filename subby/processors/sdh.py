@@ -80,10 +80,49 @@ class SDHStripper(BaseProcessor):
     def _clean_speaker_names(self, srt):
         """Removes speaker names"""
         for line in srt:
-            # Retain frontal tags/hyphens
+            labels = []
+
+            def strip_label(match):
+                labels.append(match)
+                # Keep the tags on both sides of an existing hyphen.
+                return match.expand(r'\2\3\4')
+
             for regex in (Regex.SPEAKER_PARENTHESES, Regex.SPEAKER):
-                line.content = re.sub(regex, r'\2\3', line.content, flags=re.M).strip()
+                line.content = re.sub(regex, strip_label, line.content, flags=re.M).strip()
+            if labels and '\n' in line.content:
+                line.content = self._mark_dialogue(line.content, labels)
             yield line
+
+    def _mark_dialogue(self, text, labels):
+        """Keep two speaker turns distinct without marking ordinary line wraps."""
+        parts = [part.strip() for part in text.splitlines() if part.strip()]
+        if len(parts) != 2:
+            return text
+
+        first, second = (self._strip_tags(part).strip() for part in parts)
+        if len(labels) == 1:
+            # A label on the second line or an existing dialogue dash marks a turn.
+            # A name on its own line can also introduce a question and a reply (#13).
+            label = labels[0]
+            standalone = label.string[label.end():].startswith('\n')
+            reply = standalone and first.endswith('?') and second[:1].isupper()
+            if not (label.start() > 0 or second.startswith('-') or reply):
+                return text
+        else:
+            names = {m[0].removeprefix(m[1]).rstrip(': ').casefold() for m in labels}
+            if len(names) == 1:
+                return text
+
+        return '\n'.join(self._dialogue_line(part) for part in parts)
+
+    @staticmethod
+    def _dialogue_line(part):
+        existing = re.match(rf'^((?:{Regex.TAGS})*)-\s*', part)
+        if existing:
+            return existing[1] + '- ' + part[existing.end():]
+        position = re.match(Regex.POSITION_TAGS, part)
+        start = position.end() if position else 0
+        return part[:start] + '- ' + part[start:]
 
     def _strip_cc_speaker_tags(self, srt):
         """Removes US closed caption-style speaker tags (>>)"""
