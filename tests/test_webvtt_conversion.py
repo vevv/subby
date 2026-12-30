@@ -170,6 +170,19 @@ def test_voice_labels_skip_empty_and_already_named_text():
     assert cue.content == 'ALICE: Hello\nAnyone there?'
 
 
+def test_voice_labels_compare_visible_text_without_changing_markup():
+    source = """WEBVTT
+
+00:00:01.000 --> 00:00:03.000
+<v Sam &amp; Jo>Sam & Jo: Hi!</v>
+<v Alice>- <i>ALICE:</i> Hello.</v>
+<v Pat:>Ready?</v>
+"""
+    named = WebVTTConverter(keep_voice_names=True).from_string(source)[0]
+    assert named.content == 'Sam & Jo: Hi!\n- <i>ALICE:</i> Hello.\nPat: Ready?'
+    assert WebVTTConverter().from_string(source)[0].content.endswith('Hello.\nReady?')
+
+
 def test_voice_labels_cli(tmp_path):
     from click.testing import CliRunner
     from subby.cli import main

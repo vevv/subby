@@ -202,9 +202,11 @@ class WebVTTConverter(BaseConverter):
                 if italic:
                     text = f'<i>{text}</i>'
                 if voice:
-                    label = voice + ':'
-                    plain = text.lstrip().removeprefix('<i>').lstrip()
-                    if not plain.casefold().startswith(label.casefold()):
+                    label = voice if voice.endswith(':') else voice + ':'
+                    # Compare the displayed name without altering the original text or markup.
+                    plain = text.replace('<i>', '').replace('</i>', '').lstrip()
+                    plain = re.sub(r'^[-–—]\s+', '', plain)
+                    if not html.unescape(plain).casefold().startswith(html.unescape(label).casefold()):
                         text = f'{label} {text.lstrip()}'
             return text
 
