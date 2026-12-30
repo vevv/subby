@@ -66,6 +66,13 @@ def test_returns_to_a_previous_speaker_without_splitting_words():
     assert cue.content == '- Hello!\n- Hi!\n- Good morning.'
 
 
+def test_option_applies_across_prefixed_and_unprefixed_documents():
+    first = document(DIALOGUE)
+    second = first.replace('<tt ', '<tt:tt xmlns:tt="http://www.w3.org/ns/ttml" ').replace('</tt>', '</tt:tt>')
+    cues = SMPTEConverter(speakers_by_style=True).from_string(first + second)
+    assert [cue.content for cue in cues] == ['- Are you coming today?\n- Yes.'] * 2
+
+
 def test_option_applies_to_each_document_and_to_ismt():
     source = document(DIALOGUE)
     cues = SMPTEConverter(speakers_by_style=True).from_string(source + source)

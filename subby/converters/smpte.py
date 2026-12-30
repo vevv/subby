@@ -26,11 +26,8 @@ class SMPTEConverter(BaseConverter):
     def parse(self, stream):
         data = stream.read().decode('utf-8-sig')
 
-        if data.count('</tt>') == 1:
-            return _SMPTEConverter(data, speakers_by_style=self.speakers_by_style).srt
-
         # Support for multiple XML documents in a single file
-        smpte_subs = [s + '</tt>' for s in data.strip().split('</tt>') if s]
+        smpte_subs = [s for s in re.split(r'(?<=</tt>)|(?<=</tt:tt>)', data) if s.strip()]
         srt = SubRipFile([])
 
         for sub in smpte_subs:
