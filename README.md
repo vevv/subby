@@ -29,6 +29,15 @@ Only `from_string`, `clean_indexes`, `export`, `save` are guaranteed to work.
 
 This object is otherwise just a list storing `srt.Subtitle` elements.
 
+## Speaker changes in TTML
+
+For subtitles that assign a different span style to each speaker, use
+`subby convert captions.ttml --speakers-by-style` or pass `speakers_by_style=True`
+to `SMPTEConverter` or `ISMTConverter`. Within a cue, consecutive spans with the
+same style are grouped into one turn, and each turn starts with a dash.
+Single-style cues and cues mixing plain and styled text retain their normal layout.
+This is off by default because a style change can also mean emphasis or colour.
+
 ## Language specific fixing
 
 As of 0.3.6, both `CommonIssuesFixer` and `SDHStripper` support a language parameter,

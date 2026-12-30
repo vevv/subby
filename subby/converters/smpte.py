@@ -20,25 +20,26 @@ TIMESTAMP_RE = re.compile(
 class SMPTEConverter(BaseConverter):
     """DFXP/TTML/TTML2 subtitle converter"""
 
+    def __init__(self, *, speakers_by_style: bool = False):
+        self.speakers_by_style = speakers_by_style
+
     def parse(self, stream):
         data = stream.read().decode('utf-8-sig')
 
-        if data.count('</tt>') == 1:
-            return _SMPTEConverter(data).srt
-
         # Support for multiple XML documents in a single file
-        smpte_subs = [s + '</tt>' for s in data.strip().split('</tt>') if s]
+        smpte_subs = [s for s in re.split(r'(?<=</tt>)|(?<=</tt:tt>)', data) if s.strip()]
         srt = SubRipFile([])
 
         for sub in smpte_subs:
-            srt.extend(_SMPTEConverter(sub).srt)
+            srt.extend(_SMPTEConverter(sub, speakers_by_style=self.speakers_by_style).srt)
 
         return srt
 
 
 # Internal converter class as we need to handle multiple subs in one stream
 class _SMPTEConverter:
-    def __init__(self, data):
+    def __init__(self, data, *, speakers_by_style=False):
+        self.speakers_by_style = speakers_by_style
         self.logger = logging.getLogger(__name__)
         # Unescape only if necessary (parsing fails)
         try:
@@ -174,7 +175,54 @@ class _SMPTEConverter:
             if (display_align := region.attrib.get('displayAlign')) is not None:
                 self.region_display_aligns[region_id] = display_align
 
+    def _speaker_lines(self, paragraph):
+        """Only infer turns when all dialogue is in explicitly styled spans."""
+        if (paragraph.text or '').strip():
+            return None
+
+        turns = []
+        previous_style = None
+        space = False
+        for child in paragraph:
+            if (child.tail or '').strip():
+                return None
+            if child.tag == 'br':
+                space = True
+                continue
+            if child.tag != 'span' or self._is_ruby(child):
+                return None
+
+            parts = self._parse_element(child, sub=True)
+            if not any(text.strip() for text, _, _ in parts):
+                space = space or bool(child.text or child.tail)
+                continue
+            style = (child.get('style') or '').strip()
+            if not style:
+                return None
+            if style != previous_style:
+                turns.append([])
+            elif space:
+                turns[-1].append((' ', False, False))
+            turns[-1].extend(parts)
+            previous_style = style
+            space = bool(child.tail)
+
+        if len(turns) < 2:
+            return None
+        lines = []
+        for turn in turns:
+            line = self._format_parts(turn)
+            if not re.match(r'^(?:<i>)?[-–—]', line):
+                line = '- ' + line
+            lines.append(line)
+        return '\n'.join(lines)
+
     def _parse_element(self, element, sub=False):
+        if self.speakers_by_style and not sub and element.tag == 'p':
+            dialogue = self._speaker_lines(element)
+            if dialogue:
+                return self._position_text(element, dialogue)
+
         element_text = self._normalize_ws(element.text or '')
         is_italic = self._is_italic(element)
         is_ruby = self._is_ruby(element)
@@ -192,6 +240,10 @@ class _SMPTEConverter:
         if sub:
             return parts
 
+        return self._position_text(element, self._format_parts(parts))
+
+    @staticmethod
+    def _format_parts(parts):
         output = ''
         italicized = False
         for text, italic, ruby in parts:
@@ -214,6 +266,9 @@ class _SMPTEConverter:
         if italicized:
             output += '</i>'
 
+        return output
+
+    def _position_text(self, element, output):
         if self._is_an8(element) and output:
             return f'{{\\an8}}{output}'
 
