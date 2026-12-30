@@ -1,6 +1,8 @@
 import html
 import logging
 import re
+from collections import defaultdict
+from itertools import chain
 from operator import attrgetter
 
 import lxml.etree
@@ -21,19 +23,35 @@ class SMPTEConverter(BaseConverter):
     """DFXP/TTML/TTML2 subtitle converter"""
 
     def parse(self, stream):
+        tracks = self.parse_tracks(stream)
+        if len(tracks) > 1:
+            logging.getLogger(__name__).warning(
+                'Multiple TTML languages, using the first. Use parse_tracks() for all languages.'
+            )
+        return next(iter(tracks.values()))
+
+    def parse_tracks(self, stream) -> dict[str, SubRipFile]:
+        """Read all TTML tracks, grouped by language in order of appearance."""
         data = stream.read().decode('utf-8-sig')
 
-        if data.count('</tt>') == 1:
-            return _SMPTEConverter(data).srt
-
         # Support for multiple XML documents in a single file
-        smpte_subs = [s + '</tt>' for s in data.strip().split('</tt>') if s]
+        smpte_subs = [s for s in re.split(r'(?<=</tt>)|(?<=</tt:tt>)', data) if s.strip()]
         srt = SubRipFile([])
 
         for sub in smpte_subs:
             srt.extend(_SMPTEConverter(sub).srt)
 
-        return srt
+        tracks = defaultdict(SubRipFile)
+        for cue in srt:
+            language, cue.proprietary = cue.proprietary
+            tracks[language].append(cue)
+
+        for track in tracks.values():
+            # Position breaks ties for subtitles with identical timecodes.
+            track.sort(key=attrgetter('start', 'end', 'proprietary'))
+            for line in track:
+                line.proprietary = ''
+        return dict(tracks) or {'und': SubRipFile()}
 
 
 # Internal converter class as we need to handle multiple subs in one stream
@@ -46,7 +64,7 @@ class _SMPTEConverter:
         except lxml.etree.XMLSyntaxError:
             self.root = load_xml(html.unescape(data.strip()))
 
-        self.srt = SubRipFile([])
+        self.srt = SubRipFile()
 
         self.framerate, self.subframe_rate, self.tickrate = self._parse_time_rates()
         self.frame_duration = (1 / self.framerate) * 1000  # ms
@@ -98,38 +116,20 @@ class _SMPTEConverter:
         if body is None:
             return
 
-        divs = tuple(body.iter('div'))
-        if not divs:
-            return
-
-        # Only sample found with multiple div elements uses them for separate languages,
-        # essentially two tracks merged into one file (#48).
-        if len(divs) > 1:
-            self.logger.warning('Found two div elements, using first')
-
-        num = 1
-        for line in divs[0].iter('p'):
+        # Visit each cue once, including nested divs. load_xml strips the xml: prefix.
+        for num, line in enumerate(body.iter('p'), 1):
+            language = next(
+                (node.attrib['lang'] for node in chain([line], line.iterancestors()) if 'lang' in node.attrib),
+                ''
+            ).strip().lower() or 'und'
             position = self._get_position(line)
             timed_spans = [
                 s for s in line
                 if s.tag == 'span' and 'begin' in s.attrib and 'end' in s.attrib
             ]
-            if timed_spans:
-                lines = self._emit(timed_spans, num, position)
-                self.srt.extend(lines)
-                num += len(lines)
-            else:
-                self.srt.extend(self._emit([line], num, position))
-                num += 1
+            self.srt.extend(self._emit(timed_spans or [line], num, language, position))
 
-        # Sort lines with identical timecodes by position
-        # Some subtitles have them in an incorrect order, but display correctly due to positioning
-        self.srt.sort(key=attrgetter('start', 'end', 'proprietary'))
-
-        for line in self.srt:
-            line.proprietary = ''  # remove misused field
-
-    def _emit(self, elements, num, position):
+    def _emit(self, elements, num, language, position):
         subtitles = []
         for i, element in enumerate(elements):
             timestamps = {}
@@ -151,8 +151,8 @@ class _SMPTEConverter:
                 start=timedelta_from_timestamp(timestamps['begin']),
                 end=timedelta_from_timestamp(timestamps['end']),
                 content=text,
-                # misuse this field to temporarily hold position
-                proprietary=position if position is not None else 100  # pyright: ignore[reportArgumentType]
+                # Temporary metadata until the documents are grouped and sorted.
+                proprietary=(language, position if position is not None else 100)  # pyright: ignore[reportArgumentType]
             ))
 
         return subtitles
