@@ -46,6 +46,26 @@ def test_groups_sibling_and_nested_divs_without_duplicate_lines():
     assert [s.content for s in tracks['es']] == ['Primero']
 
 
+def test_paragraph_language_and_timed_spans_across_documents():
+    source = b"""<tt xml:lang="en"><body><div xml:lang="fr">
+        <p xml:lang="it">
+            <span begin="4s" end="5s">Salve</span>
+            <span begin="2s" end="3s">Ciao</span>
+        </p>
+        <p begin="3s" end="4s">Salut</p>
+    </div></body></tt>
+    <tt><body><div>
+        <p xml:lang="fr" begin="1s" end="2s">Bonjour</p>
+        <p xml:lang="it" begin="1s" end="2s">Buongiorno</p>
+    </div></body></tt>"""
+    tracks = SMPTEConverter().parse_tracks(BytesIO(source))
+    assert list(tracks) == ['it', 'fr']
+    assert [(s.index, s.content) for s in tracks['it']] == [
+        (1, 'Buongiorno'), (2, 'Ciao'), (3, 'Salve')
+    ]
+    assert [(s.index, s.content) for s in tracks['fr']] == [(1, 'Bonjour'), (2, 'Salut')]
+
+
 def test_concatenated_ttml_preserves_languages_and_orders_each_track():
     later = TTML.replace(b'00:00:01', b'00:00:05').replace(b'00:00:02', b'00:00:06')
     tracks = SMPTEConverter().parse_tracks(BytesIO(later + TTML))
